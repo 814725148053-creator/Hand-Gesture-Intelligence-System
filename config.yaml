@@ -1,0 +1,354 @@
+# Hand Gesture Intelligence System Configuration
+# ------------------------------------------------
+# SAFETY NOTE:
+#   `safety.dry_run` defaults to `true` so you can test every gesture and
+#   confirmation prompt safely before allowing real OS commands.
+#   Set `dry_run: false` below or launch with `python main.py --live` when ready.
+
+camera:
+  index: 0
+  width: 960
+  height: 540
+  fps: 30
+  mirror: true                  # Flip horizontally so the preview acts like a mirror
+  use_dshow_on_windows: true    # Faster init on Windows webcams; falls back automatically
+  reconnect_initial_delay: 0.5  # Seconds before first reconnect attempt
+  reconnect_max_delay: 5.0      # Cap for exponential backoff
+  max_consecutive_failures: 15  # Treat camera as disconnected after N bad reads
+  lighting:
+    enabled: true               # Adaptive gamma + CLAHE on LAB luminance channel
+    clahe_clip_limit: 2.0
+    clahe_tile_size: 8
+    dark_luma_threshold: 75.0
+    bright_luma_threshold: 195.0
+    target_luma: 130.0
+
+tracking:
+  model_path: "models/hand_landmarker.task"
+  max_hands: 1                  # Single dominant hand reduces conflicting commands
+  min_detection_confidence: 0.65
+  min_presence_confidence: 0.65
+  min_tracking_confidence: 0.60
+  min_hand_size: 0.14           # Min hand bbox height relative to frame height
+  smoothing_alpha: 0.45         # EMA factor (0.0 = frozen, 1.0 = raw/no smoothing)
+
+classifier:
+  extended_distance_ratio: 1.15  # tip-to-wrist / pip-to-wrist threshold
+  curled_distance_ratio: 0.96
+  extended_angle_deg: 148.0      # PIP flexion angle threshold
+  curled_angle_deg: 118.0
+  thumb_extended_angle_deg: 145.0
+  thumb_curled_angle_deg: 132.0
+  thumb_extended_pinky_ratio: 1.15  # dist(thumb_tip, pinky_mcp) / palm_size
+  thumb_curled_pinky_ratio: 0.92
+  thumb_extended_index_ratio: 0.68  # dist(thumb_tip, index_mcp) / palm_size
+  thumb_curled_index_ratio: 0.52
+  direction_cone_deg: 42.0       # Max angular deviation for up/down/left/right checks
+
+safety:
+  enabled_on_start: true        # Set false to always start in PAUSED mode
+  dry_run: true                 # SAFE DEFAULT: log actions instead of executing OS commands
+  stability_frames: 8           # Consistent frames required before hold timer advances
+  stability_window: 12          # Rolling frame window for majority vote
+  stability_ratio: 0.75         # Min fraction of window agreeing on the gesture
+  release_frames: 5             # Non-matching frames required to unlatch discrete gestures
+  global_cooldown_seconds: 0.75 # Minimum gap between any two executed actions
+  confirm_gesture: "thumbs_up"  # Gesture required to approve destructive actions
+  cancel_gesture: "open_palm"   # Gesture that immediately cancels pending actions
+  confirm_delay_seconds: 0.6    # Grace period after arming before confirm is accepted
+  confirm_hold_seconds: 0.75    # How long confirm gesture must be held
+  cancel_hold_seconds: 0.35     # How long cancel gesture must be held
+  confirm_timeout_seconds: 8.0  # Auto-cancel pending action if no confirmation
+  pause_gesture: "ok_sign"      # Built-in hand gesture to toggle PAUSED <-> ACTIVE
+  pause_hold_seconds: 1.3       # Deliberate hold to pause/resume
+  shutdown_grace_seconds: 10    # OS countdown given by `shutdown /t N` (abort via `shutdown /a`)
+
+hud:
+  show_window: true
+  window_title: "Gesture Control"
+  show_landmarks: true
+  show_fps: true
+  show_finger_states: true
+
+# Declarative Gesture Definitions
+# -------------------------------
+# Each rule matches normalized hand geometry (scale- and rotation-invariant):
+#   fingers: {thumb, index, middle, ring, pinky} -> "extended" | "curled" | "any"
+#   thumb_direction / index_direction / palm_direction -> "up" | "down" | "left" | "right" | "any"
+#   max_distances / min_distances -> pairs like "thumb_index", "index_middle" normalized by palm size
+#   priority -> higher number evaluated first (use when a gesture is more specific)
+gestures:
+  ok_sign:
+    priority: 100
+    description: "Thumb & index pinched, other three fingers extended (toggle pause)"
+    fingers:
+      thumb: any
+      index: any
+      middle: extended
+      ring: extended
+      pinky: extended
+    max_distances:
+      thumb_index: 0.42
+
+  open_palm:
+    priority: 90
+    description: "All five fingers extended (cancel pending / neutral)"
+    fingers:
+      thumb: extended
+      index: extended
+      middle: extended
+      ring: extended
+      pinky: extended
+
+  four_fingers:
+    priority: 80
+    description: "Four fingers extended, thumb curled"
+    fingers:
+      thumb: curled
+      index: extended
+      middle: extended
+      ring: extended
+      pinky: extended
+
+  three_fingers:
+    priority: 75
+    description: "Index, middle, and ring extended"
+    fingers:
+      thumb: curled
+      index: extended
+      middle: extended
+      ring: extended
+      pinky: curled
+
+  peace:
+    priority: 70
+    description: "Index and middle extended and spread (V sign)"
+    fingers:
+      thumb: curled
+      index: extended
+      middle: extended
+      ring: curled
+      pinky: curled
+    min_distances:
+      index_middle: 0.45
+
+  spiderman:
+    priority: 65
+    description: "Thumb, index, and pinky extended"
+    fingers:
+      thumb: extended
+      index: extended
+      middle: curled
+      ring: curled
+      pinky: extended
+
+  l_shape:
+    priority: 60
+    description: "Thumb and index extended (L shape)"
+    fingers:
+      thumb: extended
+      index: extended
+      middle: curled
+      ring: curled
+      pinky: curled
+
+  rock_on:
+    priority: 60
+    description: "Index and pinky extended"
+    fingers:
+      thumb: curled
+      index: extended
+      middle: curled
+      ring: curled
+      pinky: extended
+
+  call_me:
+    priority: 60
+    description: "Thumb and pinky extended (shaka)"
+    fingers:
+      thumb: extended
+      index: curled
+      middle: curled
+      ring: curled
+      pinky: extended
+
+  pointing_up:
+    priority: 50
+    description: "Index finger extended pointing upward"
+    fingers:
+      thumb: curled
+      index: extended
+      middle: curled
+      ring: curled
+      pinky: curled
+    index_direction: up
+
+  pointing_down:
+    priority: 50
+    description: "Index finger extended pointing downward"
+    fingers:
+      thumb: curled
+      index: extended
+      middle: curled
+      ring: curled
+      pinky: curled
+    index_direction: down
+
+  pinky_up:
+    priority: 50
+    description: "Only pinky extended"
+    fingers:
+      thumb: curled
+      index: curled
+      middle: curled
+      ring: curled
+      pinky: extended
+
+  thumbs_up:
+    priority: 45
+    description: "Only thumb extended pointing upward (also confirms destructive actions)"
+    fingers:
+      thumb: extended
+      index: curled
+      middle: curled
+      ring: curled
+      pinky: curled
+    thumb_direction: up
+
+  thumbs_down:
+    priority: 45
+    description: "Only thumb extended pointing downward"
+    fingers:
+      thumb: extended
+      index: curled
+      middle: curled
+      ring: curled
+      pinky: curled
+    thumb_direction: down
+
+  fist:
+    priority: 40
+    description: "All five fingers curled into a fist"
+    fingers:
+      thumb: curled
+      index: curled
+      middle: curled
+      ring: curled
+      pinky: curled
+
+# Gesture -> Action Bindings
+# --------------------------
+# Fields:
+#   action: Registered action ID (run `python main.py --list-actions` to view all)
+#   params: Optional dictionary passed to the action handler
+#   enabled: true | false
+#   hold_seconds: Deliberate hold time before firing (or arming confirmation)
+#   cooldown_seconds: Per-gesture cooldown after firing
+#   repeatable: true for continuous controls like volume; false latches until released
+#   repeat_interval_seconds: Delay between repeats when repeatable is true
+#   requires_confirmation: Overrides the action's default safety requirement (cannot
+#     weaken destructive defaults unless explicitly set; recommended to leave true!)
+bindings:
+  # All desktop-control actions are currently DISABLED for safe gesture-recognition testing.
+  # To re-enable any action later, change `enabled: false` to `enabled: true` and use `--live`.
+
+  # --- Media & Audio ---
+  pointing_up:
+    enabled: false
+    action: volume_up
+    params: { steps: 2 }
+    hold_seconds: 0.40
+    cooldown_seconds: 0.25
+    repeatable: true
+    repeat_interval_seconds: 0.30
+
+  pointing_down:
+    enabled: false
+    action: volume_down
+    params: { steps: 2 }
+    hold_seconds: 0.40
+    cooldown_seconds: 0.25
+    repeatable: true
+    repeat_interval_seconds: 0.30
+
+  thumbs_up:
+    enabled: false
+    action: media_play_pause
+    hold_seconds: 0.70
+    cooldown_seconds: 1.00
+
+  thumbs_down:
+    enabled: false
+    action: mute_toggle
+    hold_seconds: 0.70
+    cooldown_seconds: 1.00
+
+  # --- Desktop & Window Controls ---
+  three_fingers:
+    enabled: false
+    action: switch_window
+    hold_seconds: 0.70
+    cooldown_seconds: 1.00
+
+  four_fingers:
+    enabled: false
+    action: show_desktop
+    hold_seconds: 0.80
+    cooldown_seconds: 1.20
+
+  # --- Application Launchers (customize command/args to your machine) ---
+  peace:
+    enabled: false
+    action: launch_app
+    params:
+      name: "Notepad"
+      command: "notepad.exe"
+      args: []
+    hold_seconds: 0.90
+    cooldown_seconds: 2.00
+
+  rock_on:
+    enabled: false
+    action: launch_app
+    params:
+      name: "Calculator"
+      command: "calc.exe"
+      args: []
+    hold_seconds: 0.90
+    cooldown_seconds: 2.00
+
+  # --- Destructive & Power Actions (confirmation REQUIRED) ---
+  fist:
+    enabled: false
+    action: close_active_app
+    hold_seconds: 1.10
+    cooldown_seconds: 2.00
+    requires_confirmation: true
+
+  call_me:
+    enabled: false
+    action: lock_screen
+    hold_seconds: 1.20
+    cooldown_seconds: 3.00
+    requires_confirmation: true
+
+  pinky_up:
+    enabled: false
+    action: sleep_pc
+    hold_seconds: 1.40
+    cooldown_seconds: 4.00
+    requires_confirmation: true
+
+  l_shape:
+    enabled: false
+    action: restart_pc
+    hold_seconds: 1.60
+    cooldown_seconds: 5.00
+    requires_confirmation: true
+
+  spiderman:
+    enabled: false
+    action: shutdown_pc
+    hold_seconds: 1.80
+    cooldown_seconds: 5.00
+    requires_confirmation: true
