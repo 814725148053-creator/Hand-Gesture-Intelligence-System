@@ -1,4 +1,4 @@
-# Hand Gesture Intelligence System (Desktop Control)
+# Hand Gesture Intelligence System 
 
 A local, real-time computer-vision system that tracks human hand landmarks from a webcam and maps deliberate gestures to Windows desktop controls—power actions (shut down, restart, sleep, lock), launching/closing applications, media/volume controls, and window management—with strict safety guardrails and zero cloud dependencies.
 
